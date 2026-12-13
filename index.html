@@ -1,10 +1,1861 @@
-<link rel="manifest" href="./manifest.json">
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#059669">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="TERNAK KU">
+    <title>TERNAK KU - Sistem Informasi Peternakan dan Pengelolaan Keuangan</title>
+    <link rel="manifest" href="./manifest.json">
     <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/2395/2395796.png">
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2395/2395796.png">
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js', { scope: './' });
+                navigator.serviceWorker.register('./sw.js', { scope: './' })
+                    .then(() => console.log('SW TERNAK KU aktif'))
+                    .catch((err) => console.warn('SW gagal:', err));
             });
         }
     </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        farm: {
+                            50: '#ecfdf5', 100: '#d1fae5', 200: '#a7f3d0',
+                            500: '#10b981', 600: '#059669', 700: '#047857',
+                            800: '#065f46', 900: '#064e3b',
+                        },
+                        earth: {
+                            50: '#fffbeb', 100: '#fef3c7', 500: '#f59e0b',
+                            600: '#d97706', 700: '#b45309',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        @media print {
+            body * { visibility: hidden; }
+            #printable-report, #printable-report * { visibility: visible; }
+            #printable-report { position: absolute; left: 0; top: 0; width: 100%; padding: 0; margin: 0; }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-farm-100 selection:text-farm-900">
+
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <div class="min-h-screen flex flex-col lg:flex-row">
+        <div id="sidebar-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden backdrop-blur-xs transition-opacity"></div>
+
+        <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-68 bg-white border-r border-slate-200/80 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out flex flex-col justify-between shadow-sm lg:shadow-none">
+            <div>
+                <div class="h-18 px-6 flex items-center justify-between border-b border-slate-100">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-farm-600 to-farm-800 flex items-center justify-center text-white shadow-md shadow-farm-600/20">
+                            <i class="fa-solid fa-cow text-lg"></i>
+                        </div>
+                        <div>
+                            <h1 class="font-extrabold text-lg tracking-tight text-slate-900 leading-none">TERNAK <span class="text-farm-600">KU</span></h1>
+                            <p class="text-[11px] font-medium text-slate-400 mt-1">Sistem Peternakan & Kas</p>
+                        </div>
+                    </div>
+                    <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-slate-600">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+
+                <div class="p-4 space-y-1.5">
+                    <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Menu Utama</p>
+                    <button onclick="navigate('beranda')" id="nav-beranda" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all bg-farm-50 text-farm-700">
+                        <i class="fa-solid fa-house w-5 text-center"></i>
+                        <span>Beranda</span>
+                    </button>
+                    <button onclick="navigate('ternak')" id="nav-ternak" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all">
+                        <i class="fa-solid fa-paw w-5 text-center"></i>
+                        <span>Data Ternak & Obat</span>
+                    </button>
+                    <button onclick="navigate('keuangan')" id="nav-keuangan" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all">
+                        <i class="fa-solid fa-wallet w-5 text-center"></i>
+                        <span>Transaksi Keuangan</span>
+                    </button>
+                    <button onclick="navigate('laporan')" id="nav-laporan" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all">
+                        <i class="fa-solid fa-chart-line w-5 text-center"></i>
+                        <span>Laporan & Cetak PDF</span>
+                    </button>
+                    <button onclick="navigate('pengguna')" id="nav-pengguna-btn" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all">
+                        <i class="fa-solid fa-users-gear w-5 text-center"></i>
+                        <span>Kelola Pengguna</span>
+                        <span class="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded bg-earth-100 text-earth-700">Admin</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-slate-100">
+                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/60">
+                    <div class="flex items-center gap-3">
+                        <div id="sidebar-avatar" class="w-9 h-9 rounded-full bg-farm-600 text-white font-bold text-sm flex items-center justify-center shrink-0">IA</div>
+                        <div class="min-w-0 flex-1">
+                            <p id="sidebar-username" class="text-xs font-bold text-slate-800 truncate">Inggi Arjul Rubaidi</p>
+                            <p id="sidebar-role" class="text-[11px] text-farm-600 font-medium">Admin Peternakan</p>
+                        </div>
+                    </div>
+                    <div class="mt-3 pt-2.5 border-t border-slate-200/70 flex items-center justify-between text-[11px]">
+                        <span class="text-slate-500">Status Sistem:</span>
+                        <span class="inline-flex items-center gap-1 font-semibold text-farm-600">
+                            <span class="w-1.5 h-1.5 rounded-full bg-farm-500 animate-pulse"></span> Online
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <div class="flex-1 flex flex-col min-w-0">
+            <header class="h-18 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between sticky top-0 z-20">
+                <div class="flex items-center gap-3">
+                    <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100">
+                        <i class="fa-solid fa-bars text-lg"></i>
+                    </button>
+                    <div>
+                        <h2 id="page-title" class="text-base sm:text-lg font-bold text-slate-900">BERANDA</h2>
+                        <p id="page-subtitle" class="text-xs text-slate-500 hidden sm:block">Ringkasan operasional peternakan dan arus kas real-time</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2.5 sm:gap-3">
+                    <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200/60">
+                        <span class="text-[11px] font-medium text-slate-500 px-2 hidden md:inline">Peran:</span>
+                        <select id="role-switcher" onchange="switchRole(this.value)" class="bg-white text-xs font-semibold text-slate-800 rounded-lg px-2.5 py-1.5 border border-slate-200/80 focus:outline-none focus:ring-2 focus:ring-farm-500 cursor-pointer">
+                            <option value="Admin">Admin</option>
+                            <option value="Peternak">Peternak</option>
+                        </select>
+                    </div>
+
+                    <button onclick="openAuthModal()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-farm-600 hover:bg-farm-700 rounded-xl shadow-xs transition-colors">
+                        <i class="fa-solid fa-right-to-bracket"></i>
+                        <span class="hidden sm:inline">Login / Daftar</span>
+                    </button>
+                    <button onclick="triggerInstallApp()" title="Pasang ke Layar Utama HP" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-farm-700 bg-farm-50 hover:bg-farm-100 border border-farm-200 rounded-xl transition-colors">
+                        <i class="fa-solid fa-mobile-screen-button"></i>
+                        <span class="hidden md:inline">Pasang di HP</span>
+                    </button>
+                </div>
+            </header>
+
+            <div id="pwa-install-banner" class="no-print hidden bg-farm-800 text-white px-4 py-3 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-cow text-amber-300"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs sm:text-sm font-bold">Pasang Aplikasi TERNAK KU di HP</p>
+                        <p class="text-[11px] text-farm-100">Akses langsung dari layar utama tanpa membuka browser.</p>
+                    </div>
+                </div>
+                <button onclick="triggerInstallApp()" class="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-extrabold rounded-lg shrink-0 transition-colors">
+                    Instal Sekarang
+                </button>
+            </div>
+
+            <main class="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
+
+                <!-- 1. BERANDA -->
+                <section id="view-beranda" class="page-view space-y-6">
+                    <div class="bg-gradient-to-r from-farm-800 via-farm-700 to-farm-600 rounded-2xl p-6 sm:p-7 text-white shadow-lg shadow-farm-700/15 relative overflow-hidden">
+                        <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div>
+                                <span class="inline-block px-2.5 py-1 rounded-full bg-white/15 text-farm-50 text-xs font-semibold mb-2">
+                                    <i class="fa-solid fa-seedling mr-1"></i> Dashboard Terpadu Peternakan
+                                </span>
+                                <h3 class="text-xl sm:text-2xl font-extrabold tracking-tight">Selamat Datang di Ternak Ku!</h3>
+                                <p class="text-sm text-farm-100 mt-1 max-w-xl">Kelola data ternak, catatan obat & kesehatan, keuangan, dan laporan usaha peternakan Anda dalam satu sistem.</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2.5 shrink-0">
+                                <button onclick="navigate('ternak'); openModal('modal-tambah-ternak')" class="px-4 py-2.5 bg-white text-farm-800 hover:bg-farm-50 font-semibold text-xs sm:text-sm rounded-xl shadow-sm transition-all flex items-center gap-2">
+                                    <i class="fa-solid fa-plus"></i> Catat Ternak
+                                </button>
+                                <button onclick="navigate('keuangan'); openModal('modal-tambah-transaksi')" class="px-4 py-2.5 bg-farm-900/40 hover:bg-farm-900/60 text-white border border-white/20 font-semibold text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2">
+                                    <i class="fa-solid fa-coins"></i> Transaksi
+                                </button>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-wheat-awn absolute -right-4 -bottom-6 text-9xl text-white/10 pointer-events-none"></i>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs hover:shadow-md transition-shadow">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Ternak</p>
+                                    <h4 id="kpi-total-ternak" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">0 Ekor</h4>
+                                    <p class="text-xs text-farm-600 font-medium mt-1.5"><i class="fa-solid fa-check-circle mr-1"></i>Populasi aktif terdaftar</p>
+                                </div>
+                                <div class="w-11 h-11 rounded-xl bg-farm-50 text-farm-600 flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-cow"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs hover:shadow-md transition-shadow">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Ternak Sakit / Perawatan</p>
+                                    <h4 id="kpi-ternak-sakit" class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-2">0 Ekor</h4>
+                                    <p class="text-xs text-slate-500 font-medium mt-1.5"><i class="fa-solid fa-notes-medical mr-1 text-amber-500"></i>Memerlukan pemantauan obat</p>
+                                </div>
+                                <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-kit-medical"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs hover:shadow-md transition-shadow">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Saldo Kas</p>
+                                    <h4 id="kpi-saldo-kas" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">Rp 0</h4>
+                                    <p class="text-xs text-emerald-600 font-medium mt-1.5"><i class="fa-solid fa-vault mr-1"></i>Modal + Pemasukan - Keluar</p>
+                                </div>
+                                <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-wallet"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs hover:shadow-md transition-shadow">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Laba / Rugi</p>
+                                    <h4 id="kpi-laba-rugi" class="text-2xl sm:text-3xl font-extrabold text-farm-700 mt-2">Rp 0</h4>
+                                    <p id="kpi-laba-status" class="text-xs text-slate-500 font-medium mt-1.5">Selisih pemasukan & pengeluaran</p>
+                                </div>
+                                <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+                                    <i class="fa-solid fa-chart-pie"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h4 class="text-base font-bold text-slate-900">Arus Kas & Kesehatan Ternak</h4>
+                                    <p class="text-xs text-slate-500">Perbandingan Pemasukan vs Pengeluaran Peternakan</p>
+                                </div>
+                                <span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600">Tahun Berjalan</span>
+                            </div>
+                            <div class="h-64">
+                                <canvas id="berandaChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs flex flex-col">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h4 class="text-base font-bold text-slate-900">Aktivitas Terbaru</h4>
+                                    <p class="text-[11px] text-slate-400">Klik pensil untuk edit atau tempat sampah untuk hapus</p>
+                                </div>
+                                <button onclick="navigate('keuangan')" class="text-xs font-semibold text-farm-600 hover:underline shrink-0">Lihat Semua</button>
+                            </div>
+                            <div id="beranda-aktivitas-list" class="space-y-3 flex-1 overflow-y-auto max-h-64 pr-1"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. DATA TERNAK & OBAT -->
+                <section id="view-ternak" class="page-view hidden space-y-6">
+                    <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">Manajemen Data Ternak & Kesehatan</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Kelola daftar hewan ternak, status kesehatan, dan riwayat pemberian obat/vaksin.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2.5">
+                            <button onclick="openModal('modal-tambah-ternak')" class="px-4 py-2.5 bg-farm-600 hover:bg-farm-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition-all flex items-center gap-2">
+                                <i class="fa-solid fa-plus"></i> Tambah Data Ternak
+                            </button>
+                            <button onclick="openModal('modal-catat-obat')" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition-all flex items-center gap-2">
+                                <i class="fa-solid fa-syringe"></i> Catat Obat / Perawatan
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+                        <div class="flex flex-col sm:flex-row gap-3 justify-between">
+                            <div class="relative flex-1 max-w-md">
+                                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                                <input type="text" id="search-ternak" onkeyup="renderTernakTable()" placeholder="Cari kode ternak atau jenis hewan..." class="w-full pl-10 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-farm-500">
+                            </div>
+                            <div class="flex gap-2">
+                                <select id="filter-jenis-ternak" onchange="renderTernakTable()" class="text-xs sm:text-sm border border-slate-200 rounded-xl px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500">
+                                    <option value="Semua">Semua Jenis</option>
+                                    <option value="Sapi">Sapi</option>
+                                    <option value="Kambing">Kambing</option>
+                                    <option value="Domba">Domba</option>
+                                    <option value="Ayam">Ayam</option>
+                                </select>
+                                <select id="filter-status-ternak" onchange="renderTernakTable()" class="text-xs sm:text-sm border border-slate-200 rounded-xl px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500">
+                                    <option value="Semua">Semua Status</option>
+                                    <option value="Sehat">Sehat</option>
+                                    <option value="Sakit">Sakit</option>
+                                    <option value="Perawatan">Dalam Perawatan</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50/80">
+                                        <th class="py-3.5 px-4 rounded-tl-xl">Kode</th>
+                                        <th class="py-3.5 px-4">Jenis</th>
+                                        <th class="py-3.5 px-4">Umur</th>
+                                        <th class="py-3.5 px-4">Status</th>
+                                        <th class="py-3.5 px-4">Catatan Obat Terakhir</th>
+                                        <th class="py-3.5 px-4 text-right rounded-tr-xl">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-ternak" class="divide-y divide-slate-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-2xs space-y-4">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h4 class="text-base font-bold text-slate-900">Riwayat Pemberian Obat & Pemeriksaan Kesehatan</h4>
+                                <p class="text-xs text-slate-500">Log medis ternak yang terintegrasi dengan stok & biaya perawatan</p>
+                            </div>
+                            <span id="badge-total-obat" class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/60">0 Catatan</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50/80">
+                                        <th class="py-3 px-4 rounded-tl-xl">Tanggal</th>
+                                        <th class="py-3 px-4">Kode Ternak</th>
+                                        <th class="py-3 px-4">Keluhan / Kondisi</th>
+                                        <th class="py-3 px-4">Obat / Vaksin</th>
+                                        <th class="py-3 px-4">Dosis & Biaya</th>
+                                        <th class="py-3 px-4 text-right rounded-tr-xl">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-obat" class="divide-y divide-slate-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. TRANSAKSI KEUANGAN -->
+                <section id="view-keuangan" class="page-view hidden space-y-6">
+                    <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">Pengelolaan Keuangan Peternakan</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Pencatatan pemasukan, pengeluaran, modal awal, dan target kemandirian modal.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="openModal('modal-tambah-transaksi')" class="px-4 py-2.5 bg-farm-600 hover:bg-farm-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs flex items-center gap-2">
+                                <i class="fa-solid fa-plus"></i> Catat Pemasukan / Pengeluaran
+                            </button>
+                            <button onclick="openModal('modal-modal-target')" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs flex items-center gap-2">
+                                <i class="fa-solid fa-bullseye"></i> Atur Modal & Target
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs">
+                            <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
+                                <span>MODAL AWAL USAHA</span>
+                                <i class="fa-solid fa-sack-dollar text-farm-600 text-base"></i>
+                            </div>
+                            <p id="fin-modal-awal" class="text-2xl font-extrabold text-slate-900 mt-2">Rp 0</p>
+                            <p id="fin-modal-ket" class="text-xs text-slate-500 mt-1">Sumber: Modal Sendiri</p>
+                        </div>
+
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs">
+                            <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
+                                <span>ANGGARAN / RENCANA PENGELUARAN</span>
+                                <i class="fa-solid fa-clipboard-list text-amber-500 text-base"></i>
+                            </div>
+                            <p id="fin-rencana-keluar" class="text-2xl font-extrabold text-slate-900 mt-2">Rp 0</p>
+                            <div class="w-full bg-slate-100 rounded-full h-2 mt-2.5">
+                                <div id="bar-realisasi-keluar" class="bg-amber-500 h-2 rounded-full transition-all" style="width: 0%"></div>
+                            </div>
+                            <p id="text-realisasi-keluar" class="text-[11px] text-slate-500 mt-1">Realisasi: 0% dari anggaran</p>
+                        </div>
+
+                        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs">
+                            <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
+                                <span>TARGET KEMANDIRIAN MODAL</span>
+                                <i class="fa-solid fa-trophy text-emerald-600 text-base"></i>
+                            </div>
+                            <p id="fin-target-jual" class="text-2xl font-extrabold text-emerald-700 mt-2">Rp 0</p>
+                            <div class="w-full bg-slate-100 rounded-full h-2 mt-2.5">
+                                <div id="bar-target-jual" class="bg-emerald-600 h-2 rounded-full transition-all" style="width: 0%"></div>
+                            </div>
+                            <p id="text-target-jual" class="text-[11px] text-slate-500 mt-1">Tercapai: 0% dari target penjualan</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-2xs space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <h4 class="text-base font-bold text-slate-900">Buku Kas & Riwayat Transaksi</h4>
+                            <div class="flex gap-2">
+                                <select id="filter-jenis-transaksi" onchange="renderKeuanganTable()" class="text-xs sm:text-sm border border-slate-200 rounded-xl px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500">
+                                    <option value="Semua">Semua Transaksi</option>
+                                    <option value="Pemasukan">Pemasukan (+)</option>
+                                    <option value="Pengeluaran">Pengeluaran (-)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50/80">
+                                        <th class="py-3.5 px-4 rounded-tl-xl">Tanggal</th>
+                                        <th class="py-3.5 px-4">Jenis</th>
+                                        <th class="py-3.5 px-4">Kategori & Keterangan</th>
+                                        <th class="py-3.5 px-4 text-right">Jumlah (Rp)</th>
+                                        <th class="py-3.5 px-4 text-right rounded-tr-xl">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-keuangan" class="divide-y divide-slate-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. LAPORAN & CETAK PDF -->
+                <section id="view-laporan" class="page-view hidden space-y-6">
+                    <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-2xs flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Tanggal Awal</label>
+                                <input type="date" id="lap-tgl-awal" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Tanggal Akhir</label>
+                                <input type="date" id="lap-tgl-akhir" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                            </div>
+                            <div class="flex items-end gap-2">
+                                <button onclick="renderLaporanPage()" class="flex-1 py-2 px-4 bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold rounded-xl transition-colors">
+                                    <i class="fa-solid fa-filter mr-1.5"></i> Terapkan
+                                </button>
+                                <button onclick="resetFilterLaporan()" title="Tampilkan Semua Periode" class="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-colors">
+                                    <i class="fa-solid fa-rotate-left"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button onclick="generateLaporanPDF()" class="px-5 py-2.5 bg-farm-600 hover:bg-farm-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 shrink-0">
+                            <i class="fa-solid fa-file-pdf"></i> Cetak / Lihat Laporan PDF
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h4 class="text-base font-bold text-slate-900">Ikhtisar Laba / Rugi</h4>
+                                <span id="lap-badge-periode" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-farm-50 text-farm-700">Semua Periode</span>
+                            </div>
+                            <div class="space-y-3 text-sm">
+                                <div class="flex justify-between py-2 border-b border-slate-100">
+                                    <span class="text-slate-500">Modal Awal</span>
+                                    <span id="lap-modal" class="font-bold text-slate-800">Rp 0</span>
+                                </div>
+                                <div class="flex justify-between py-2 border-b border-slate-100">
+                                    <span class="text-slate-500">Total Pemasukan</span>
+                                    <span id="lap-pemasukan" class="font-bold text-emerald-600">+ Rp 0</span>
+                                </div>
+                                <div class="flex justify-between py-2 border-b border-slate-100">
+                                    <span class="text-slate-500">Total Pengeluaran</span>
+                                    <span id="lap-pengeluaran" class="font-bold text-rose-600">- Rp 0</span>
+                                </div>
+                                <div class="flex justify-between py-2.5 bg-farm-50 px-3 rounded-xl">
+                                    <span class="font-bold text-farm-900">Laba / Rugi Bersih</span>
+                                    <span id="lap-laba" class="font-extrabold text-farm-700">Rp 0</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs">
+                            <h4 class="text-base font-bold text-slate-900 mb-3">Grafik Pemasukan vs Pengeluaran Bulanan</h4>
+                            <div class="h-60">
+                                <canvas id="laporanChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h4 class="text-base font-bold text-slate-900">Rekapitulasi Keuangan & Laba/Rugi Bulanan</h4>
+                                <p class="text-xs text-slate-500">Anda dapat mengedit nominal transaksi atau menghapus seluruh transaksi pada bulan tertentu secara permanen.</p>
+                            </div>
+                            <span id="lap-jumlah-trx" class="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-lg">0 Transaksi</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50/80">
+                                        <th class="py-3.5 px-4 rounded-tl-xl">Bulan / Periode</th>
+                                        <th class="py-3.5 px-4 text-right">Pemasukan</th>
+                                        <th class="py-3.5 px-4 text-right">Pengeluaran</th>
+                                        <th class="py-3.5 px-4 text-right">Laba / Rugi</th>
+                                        <th class="py-3.5 px-4 text-right rounded-tr-xl">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-laporan-bulanan" class="divide-y divide-slate-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 5. KELOLA PENGGUNA -->
+                <section id="view-pengguna" class="page-view hidden space-y-6">
+                    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <span class="inline-block px-2.5 py-0.5 rounded bg-earth-100 text-earth-700 text-[11px] font-bold mb-1">Hak Akses Administrator</span>
+                            <h3 class="text-lg font-bold text-slate-900">Manajemen Data Pengguna & Peternak</h3>
+                            <p class="text-xs text-slate-500">Sesuai Use Case Diagram: Admin mengelola akun dan peran pengguna sistem.</p>
+                        </div>
+                        <button onclick="openModal('modal-tambah-user')" class="px-4 py-2.5 bg-farm-600 hover:bg-farm-700 text-white text-sm font-semibold rounded-xl shadow-xs flex items-center gap-2">
+                            <i class="fa-solid fa-user-plus"></i> Tambah Pengguna
+                        </button>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50/80">
+                                    <th class="py-3.5 px-4 rounded-tl-xl">Nama Lengkap</th>
+                                    <th class="py-3.5 px-4">Email / Username</th>
+                                    <th class="py-3.5 px-4">Peran (Role)</th>
+                                    <th class="py-3.5 px-4">Status</th>
+                                    <th class="py-3.5 px-4 text-right rounded-tr-xl">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-pengguna" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAL-MODAL -->
+    <div id="modal-tambah-ternak" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h4 id="modal-ternak-title" class="text-base font-bold text-slate-900">Tambah Data Ternak Baru</h4>
+                <button onclick="closeModal('modal-tambah-ternak')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="form-ternak" onsubmit="saveTernak(event)" class="mt-4 space-y-4">
+                <input type="hidden" id="edit-ternak-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kode Ternak</label>
+                    <input type="text" id="input-kode-ternak" required placeholder="Contoh: SP003 atau KB002" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Jenis Ternak</label>
+                        <select id="input-jenis-ternak" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500">
+                            <option value="Sapi">Sapi</option>
+                            <option value="Kambing">Kambing</option>
+                            <option value="Domba">Domba</option>
+                            <option value="Ayam">Ayam</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Umur Ternak</label>
+                        <input type="text" id="input-umur-ternak" required placeholder="Contoh: 2 Thn / 8 Bln" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Status Kesehatan</label>
+                    <select id="input-status-ternak" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500">
+                        <option value="Sehat">Sehat</option>
+                        <option value="Sakit">Sakit</option>
+                        <option value="Perawatan">Dalam Perawatan</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Tambahan / Kandang</label>
+                    <input type="text" id="input-catatan-ternak" placeholder="Contoh: Kandang A - Bobot 320 kg" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('modal-tambah-ternak')" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-farm-600 hover:bg-farm-700 rounded-xl shadow-xs">Simpan Data</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-catat-obat" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h4 class="text-base font-bold text-slate-900">Catat Obat & Kesehatan Ternak</h4>
+                <button onclick="closeModal('modal-catat-obat')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="form-obat" onsubmit="saveObat(event)" class="mt-4 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih Ternak</label>
+                    <select id="obat-kode-ternak" required class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500"></select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Pemberian</label>
+                        <input type="date" id="obat-tanggal" required class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Update Status Ternak</label>
+                        <select id="obat-status-baru" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500">
+                            <option value="Perawatan">Dalam Perawatan</option>
+                            <option value="Sakit">Sakit</option>
+                            <option value="Sehat">Sudah Sehat</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Gejala / Keluhan Kesehatan</label>
+                    <input type="text" id="obat-keluhan" required placeholder="Contoh: Nafsu makan turun / Vaksin rutin" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Obat / Vitamin</label>
+                        <input type="text" id="obat-nama" required placeholder="Contoh: Vitamin B-Kompleks" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Dosis</label>
+                        <input type="text" id="obat-dosis" required placeholder="Contoh: 5 ml injeksi" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Biaya Obat (Rp) - Opsional (Otomatis masuk Kas Keluar)</label>
+                    <input type="number" id="obat-biaya" min="0" value="0" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('modal-catat-obat')" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-amber-500 hover:bg-amber-600 rounded-xl shadow-xs">Simpan Catatan Obat</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-tambah-transaksi" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h4 id="modal-trx-title" class="text-base font-bold text-slate-900">Catat Transaksi Keuangan</h4>
+                <button onclick="closeModal('modal-tambah-transaksi')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="form-transaksi" onsubmit="saveTransaksi(event)" class="mt-4 space-y-4">
+                <input type="hidden" id="edit-trx-id">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Jenis Transaksi</label>
+                        <select id="trx-jenis" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500">
+                            <option value="Pemasukan">Pemasukan (+)</option>
+                            <option value="Pengeluaran">Pengeluaran (-)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal</label>
+                        <input type="date" id="trx-tanggal" required class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
+                    <select id="trx-kategori" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500">
+                        <option value="Penjualan Ternak">Penjualan Ternak</option>
+                        <option value="Penjualan Susu / Telur">Penjualan Susu / Telur / Pupuk</option>
+                        <option value="Pembelian Pakan">Pembelian Pakan & Konsentrat</option>
+                        <option value="Biaya Obat & Vaksin">Biaya Obat & Vaksin</option>
+                        <option value="Perawatan Kandang">Perawatan Kandang & Operasional</option>
+                        <option value="Lainnya">Lainnya</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan Transaksi</label>
+                    <input type="text" id="trx-keterangan" required placeholder="Contoh: Penjualan 1 ekor sapi kurban" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nominal (Rp)</label>
+                    <input type="number" id="trx-nominal" required min="1" placeholder="Contoh: 15000000" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('modal-tambah-transaksi')" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-farm-600 hover:bg-farm-700 rounded-xl shadow-xs">Simpan Transaksi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-modal-target" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h4 class="text-base font-bold text-slate-900">Pengaturan Modal & Target Usaha</h4>
+                <button onclick="closeModal('modal-modal-target')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="saveModalTarget(event)" class="mt-4 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Modal Awal Usaha (Rp)</label>
+                    <input type="number" id="set-modal-awal" required min="0" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Sumber Modal</label>
+                    <input type="text" id="set-sumber-modal" required placeholder="Contoh: Modal Pribadi / Koperasi" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Rencana Anggaran Pengeluaran (Rp)</label>
+                    <input type="number" id="set-rencana-keluar" required min="0" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Target Penjualan / Kemandirian Modal (Rp)</label>
+                    <input type="number" id="set-target-jual" required min="0" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('modal-modal-target')" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded-xl">Simpan Pengaturan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-tambah-user" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h4 class="text-base font-bold text-slate-900">Tambah Akun Pengguna</h4>
+                <button onclick="closeModal('modal-tambah-user')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="saveUser(event)" class="mt-4 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap</label>
+                    <input type="text" id="user-nama" required placeholder="Nama peternak atau admin" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+                    <input type="email" id="user-email" required placeholder="email@ternakku.id" class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Peran (Role)</label>
+                    <select id="user-role" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500">
+                        <option value="Peternak">Peternak</option>
+                        <option value="Admin">Admin</option>
+                    </select>
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('modal-tambah-user')" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-farm-600 hover:bg-farm-700 rounded-xl">Simpan Pengguna</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-auth" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-farm-600 text-white flex items-center justify-center"><i class="fa-solid fa-cow text-sm"></i></div>
+                    <h4 class="text-base font-bold text-slate-900">Akses Akun TERNAK KU</h4>
+                </div>
+                <button onclick="closeModal('modal-auth')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="handleAuthLogin(event)" class="mt-4 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih Akun Terdaftar</label>
+                    <select id="auth-select-user" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-farm-500"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Kata Sandi</label>
+                    <input type="password" value="••••••••" required class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('modal-auth')" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Tutup</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-farm-600 hover:bg-farm-700 rounded-xl">Masuk Sistem</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-pdf-preview" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-file-pdf text-rose-600 text-lg"></i>
+                    <h4 class="text-sm sm:text-base font-bold text-slate-900">Pratinjau Laporan Resmi TERNAK KU</h4>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="downloadPdfFile()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold rounded-xl flex items-center gap-2 shadow-xs transition-colors">
+                        <i class="fa-solid fa-download"></i> Unduh File PDF
+                    </button>
+                    <button onclick="window.print()" class="px-4 py-2 bg-farm-600 hover:bg-farm-700 text-white text-xs sm:text-sm font-semibold rounded-xl flex items-center gap-2 shadow-xs transition-colors">
+                        <i class="fa-solid fa-print"></i> Print Kertas
+                    </button>
+                    <button onclick="closeModal('modal-pdf-preview')" class="p-2 text-slate-400 hover:text-slate-600 rounded-lg"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
+            </div>
+            <div id="printable-report" class="p-6 sm:p-8 overflow-y-auto space-y-6 bg-white text-slate-800"></div>
+        </div>
+    </div>
+
+    <div id="modal-confirm-delete" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center text-xl mx-auto mb-3">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h4 id="confirm-delete-title" class="text-base font-bold text-slate-900">Hapus Data Ini?</h4>
+            <p id="confirm-delete-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">Data yang dihapus akan hilang secara permanen dan langsung memperbarui laporan serta kas.</p>
+            <div class="mt-5 flex items-center justify-center gap-2.5">
+                <button type="button" onclick="closeModal('modal-confirm-delete')" class="flex-1 py-2.5 px-4 text-xs sm:text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">Batal</button>
+                <button type="button" id="btn-confirm-delete-yes" class="flex-1 py-2.5 px-4 text-xs sm:text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition-colors">Ya, Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-edit-aktivitas" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h4 class="text-base font-bold text-slate-900">Edit Riwayat Aktivitas</h4>
+                <button onclick="closeModal('modal-edit-aktivitas')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="saveEditAktivitas(event)" class="mt-4 space-y-4">
+                <input type="hidden" id="edit-akt-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Aktivitas</label>
+                    <input type="date" id="edit-akt-tanggal" required class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Deskripsi Aktivitas</label>
+                    <input type="text" id="edit-akt-teks" required class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-farm-500">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('modal-edit-aktivitas')" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-farm-600 hover:bg-farm-700 rounded-xl">Simpan Perubahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-edit-bulanan" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h4 id="modal-bulanan-title" class="text-base font-bold text-slate-900">Detail Transaksi Bulan</h4>
+                    <p class="text-xs text-slate-500">Edit nominal atau hapus transaksi agar rekap bulanan terbarui otomatis</p>
+                </div>
+                <button onclick="closeModal('modal-edit-bulanan')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div id="modal-bulanan-list" class="p-6 overflow-y-auto space-y-3"></div>
+        </div>
+    </div>
+
+    <div id="modal-install-guide" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-farm-600 text-white flex items-center justify-center">
+                        <i class="fa-solid fa-mobile-screen-button"></i>
+                    </div>
+                    <h4 class="text-base font-bold text-slate-900">Pasang TERNAK KU di Layar HP</h4>
+                </div>
+                <button onclick="closeModal('modal-install-guide')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="mt-4 space-y-3.5 text-xs sm:text-sm text-slate-600">
+                <div class="p-3.5 bg-farm-50 border border-farm-200 rounded-xl text-farm-900">
+                    <p class="font-bold mb-1">1. Pastikan Dibuka di Google Chrome Asli</p>
+                    <p class="text-xs">Jika Anda membuka link dari WhatsApp, ketuk titik tiga (<b>⋮</b>) lalu pilih <b>"Buka di browser Chrome"</b> terlebih dahulu.</p>
+                </div>
+                <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    <p class="font-bold text-slate-800 mb-1">2. Instal / Tambahkan ke Layar Utama</p>
+                    <p class="text-xs">Di Chrome HP, ketuk ikon <b>titik tiga (⋮)</b> di pojok kanan atas &rarr; pilih <b>"Instal dan buat pintasan"</b> &rarr; pilih <b>"Instal"</b> atau <b>"Buat pintasan"</b> &rarr; ketuk <b>Tambah</b>.</p>
+                </div>
+                <div class="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900">
+                    <p class="font-bold mb-1">Catatan Penyimpanan Data Perusahaan</p>
+                    <p class="text-xs">Seluruh data ternak, catatan medis, dan transaksi keuangan tersimpan otomatis di memori HP Anda secara aman dan offline-ready.</p>
+                </div>
+            </div>
+            <div class="mt-5 flex justify-end">
+                <button onclick="closeModal('modal-install-guide')" class="px-5 py-2 text-sm font-semibold text-white bg-farm-600 hover:bg-farm-700 rounded-xl">Mengerti</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'ternak_ku_db_v1';
+
+        const defaultData = {
+            currentUser: { id: 1, nama: 'Inggi Arjul Rubaidi', email: 'inggi@ternakku.id', role: 'Admin', status: 'Aktif' },
+            users: [
+                { id: 1, nama: 'Inggi Arjul Rubaidi', email: 'inggi@ternakku.id', role: 'Admin', status: 'Aktif' },
+                { id: 2, nama: 'Budi Santoso', email: 'budi.peternak@ternakku.id', role: 'Peternak', status: 'Aktif' },
+                { id: 3, nama: 'Siti Aminah', email: 'siti.kandang@ternakku.id', role: 'Peternak', status: 'Aktif' }
+            ],
+            ternak: [
+                { id: 1, kode: 'SP001', jenis: 'Sapi', umur: '2 Tahun', status: 'Sehat', catatan: 'Sapi Limousin - Kandang Utama' },
+                { id: 2, kode: 'SP002', jenis: 'Sapi', umur: '1.5 Tahun', status: 'Perawatan', catatan: 'Pemulihan nafsu makan' },
+                { id: 3, kode: 'KB001', jenis: 'Kambing', umur: '1 Tahun', status: 'Sehat', catatan: 'Kambing Etawa - Sehat aktif' },
+                { id: 4, kode: 'KB002', jenis: 'Kambing', umur: '8 Bulan', status: 'Sakit', catatan: 'Demam ringan, observasi' },
+                { id: 5, kode: 'DM001', jenis: 'Domba', umur: '1 Tahun', status: 'Sehat', catatan: 'Domba Garut - Siap penggemukan' }
+            ],
+            obat: [
+                { id: 1, tanggal: '2026-11-18', kodeTernak: 'SP002', keluhan: 'Nafsu makan menurun', namaObat: 'Vitamin B-Kompleks', dosis: '5 ml Injeksi', biaya: 75000 },
+                { id: 2, tanggal: '2026-11-22', kodeTernak: 'KB002', keluhan: 'Demam ringan & lesu', namaObat: 'Antibiotik Oxytetracycline', dosis: '2 ml', biaya: 50000 },
+                { id: 3, tanggal: '2026-11-25', kodeTernak: 'SP001', keluhan: 'Vaksinasi berkala PMK', namaObat: 'Vaksin PMK Dosis 2', dosis: '2 ml', biaya: 120000 }
+            ],
+            keuanganConfig: {
+                modalAwal: 50000000,
+                sumberModal: 'Modal Pribadi & Tabungan Usaha',
+                rencanaPengeluaran: 25000000,
+                targetPenjualan: 75000000
+            },
+            transaksi: [
+                { id: 1, tanggal: '2026-09-12', jenis: 'Pengeluaran', kategori: 'Pembelian Pakan', keterangan: 'Stok pakan konsentrat & hijauan September', nominal: 3200000 },
+                { id: 2, tanggal: '2026-09-25', jenis: 'Pemasukan', kategori: 'Penjualan Ternak', keterangan: 'Penjualan 2 ekor kambing potong', nominal: 6500000 },
+                { id: 3, tanggal: '2026-10-08', jenis: 'Pengeluaran', kategori: 'Perawatan Kandang', keterangan: 'Perbaikan sanitasi & atap kandang', nominal: 2800000 },
+                { id: 4, tanggal: '2026-10-20', jenis: 'Pemasukan', kategori: 'Penjualan Ternak', keterangan: 'Penjualan 1 ekor sapi bakalan', nominal: 16500000 },
+                { id: 5, tanggal: '2026-11-05', jenis: 'Pengeluaran', kategori: 'Pembelian Pakan', keterangan: 'Pakan fermentasi & mineral ternak', nominal: 3800000 },
+                { id: 6, tanggal: '2026-11-15', jenis: 'Pemasukan', kategori: 'Penjualan Susu / Telur', keterangan: 'Penjualan susu kambing & pupuk organik', nominal: 5400000 },
+                { id: 7, tanggal: '2026-11-22', jenis: 'Pengeluaran', kategori: 'Biaya Obat & Vaksin', keterangan: 'Pembelian vitamin & vaksin berkala', nominal: 245000 }
+            ],
+            aktivitas: [
+                { id: 101, waktu: '2026-11-25', teks: 'Vaksin PMK diberikan pada sapi SP001', tipe: 'obat' },
+                { id: 102, waktu: '2026-11-22', teks: 'Pengeluaran obat & vaksin sebesar Rp 245.000', tipe: 'keluar' },
+                { id: 103, waktu: '2026-11-15', teks: 'Pemasukan penjualan produk ternak Rp 5.400.000', tipe: 'masuk' },
+                { id: 104, waktu: '2026-11-05', teks: 'Pembelian pakan fermentasi Rp 3.800.000', tipe: 'keluar' }
+            ]
+        };
+
+        let db = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultData;
+        let berandaChartInstance = null;
+        let laporanChartInstance = null;
+        let currentPage = 'beranda';
+
+        function saveDB() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+            refreshAllUI();
+        }
+
+        function formatRupiah(angka) {
+            return 'Rp ' + Number(angka || 0).toLocaleString('id-ID');
+        }
+
+        function formatTanggal(tglStr) {
+            if (!tglStr) return '-';
+            const date = new Date(tglStr);
+            return date.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = type === 'error' ? 'bg-rose-600 text-white' : type === 'info' ? 'bg-slate-800 text-white' : 'bg-farm-700 text-white';
+            const icon = type === 'error' ? 'fa-circle-exclamation' : type === 'info' ? 'fa-circle-info' : 'fa-circle-check';
+            toast.className = `${colors} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2.5 transform transition-all duration-300 translate-x-4 opacity-0 pointer-events-auto`;
+            toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-x-4', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('translate-x-4', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        let deferredInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            const installBanner = document.getElementById('pwa-install-banner');
+            if (installBanner) installBanner.classList.remove('hidden');
+        });
+
+        async function triggerInstallApp() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                const { outcome } = await deferredInstallPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    showToast('Aplikasi TERNAK KU sedang dipasang ke layar utama HP!');
+                    const installBanner = document.getElementById('pwa-install-banner');
+                    if (installBanner) installBanner.classList.add('hidden');
+                }
+                deferredInstallPrompt = null;
+            } else {
+                openModal('modal-install-guide');
+            }
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('-translate-x-full');
+            document.getElementById('sidebar-overlay').classList.toggle('hidden');
+        }
+
+        function navigate(page) {
+            currentPage = page;
+            document.querySelectorAll('.page-view').forEach(el => el.classList.add('hidden'));
+            const target = document.getElementById(`view-${page}`);
+            if (target) target.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.classList.remove('bg-farm-50', 'text-farm-700', 'font-semibold');
+                btn.classList.add('text-slate-600', 'font-medium');
+            });
+            const activeBtn = document.getElementById(`nav-${page}`) || document.getElementById(`nav-${page}-btn`);
+            if (activeBtn) {
+                activeBtn.classList.add('bg-farm-50', 'text-farm-700', 'font-semibold');
+                activeBtn.classList.remove('text-slate-600', 'font-medium');
+            }
+
+            const titles = {
+                beranda: ['BERANDA', 'Ringkasan operasional peternakan dan arus kas real-time'],
+                ternak: ['DATA TERNAK & OBAT', 'Manajemen populasi ternak, status kesehatan & riwayat pengobatan'],
+                keuangan: ['TRANSAKSI KEUANGAN', 'Pencatatan pemasukan, pengeluaran, modal & target penjualan'],
+                laporan: ['LAPORAN & CETAK PDF', 'Analisis laba/rugi usaha peternakan dan ekspor dokumen resmi'],
+                pengguna: ['KELOLA PENGGUNA', 'Kontrol hak akses administrator dan akun peternak']
+            };
+            document.getElementById('page-title').textContent = titles[page][0];
+            document.getElementById('page-subtitle').textContent = titles[page][1];
+
+            if (window.innerWidth < 1024) {
+                document.getElementById('sidebar').classList.add('-translate-x-full');
+                document.getElementById('sidebar-overlay').classList.add('hidden');
+            }
+            refreshAllUI();
+        }
+
+        function openModal(id) {
+            if (id === 'modal-catat-obat') {
+                const select = document.getElementById('obat-kode-ternak');
+                select.innerHTML = db.ternak.map(t => `<option value="${t.kode}">${t.kode} - ${t.jenis} (${t.status})</option>`).join('');
+                document.getElementById('obat-tanggal').valueAsDate = new Date();
+            }
+            if (id === 'modal-tambah-transaksi' && !document.getElementById('edit-trx-id').value) {
+                document.getElementById('trx-tanggal').valueAsDate = new Date();
+                document.getElementById('modal-trx-title').textContent = 'Catat Transaksi Keuangan';
+            }
+            if (id === 'modal-modal-target') {
+                document.getElementById('set-modal-awal').value = db.keuanganConfig.modalAwal;
+                document.getElementById('set-sumber-modal').value = db.keuanganConfig.sumberModal;
+                document.getElementById('set-rencana-keluar').value = db.keuanganConfig.rencanaPengeluaran;
+                document.getElementById('set-target-jual').value = db.keuanganConfig.targetPenjualan;
+            }
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+            if (id === 'modal-tambah-ternak') {
+                document.getElementById('form-ternak').reset();
+                document.getElementById('edit-ternak-id').value = '';
+                document.getElementById('modal-ternak-title').textContent = 'Tambah Data Ternak Baru';
+            }
+            if (id === 'modal-tambah-transaksi') {
+                document.getElementById('form-transaksi').reset();
+                document.getElementById('edit-trx-id').value = '';
+            }
+        }
+
+        let pendingDeleteCallback = null;
+        function confirmAction(title, desc, onConfirm) {
+            document.getElementById('confirm-delete-title').textContent = title;
+            document.getElementById('confirm-delete-desc').textContent = desc;
+            pendingDeleteCallback = onConfirm;
+            openModal('modal-confirm-delete');
+        }
+
+        document.getElementById('btn-confirm-delete-yes').addEventListener('click', () => {
+            if (typeof pendingDeleteCallback === 'function') pendingDeleteCallback();
+            pendingDeleteCallback = null;
+            closeModal('modal-confirm-delete');
+        });
+
+        function switchRole(role) {
+            db.currentUser.role = role;
+            const adminBtn = document.getElementById('nav-pengguna-btn');
+            if (role === 'Admin') adminBtn.classList.remove('hidden');
+            else {
+                adminBtn.classList.add('hidden');
+                if (currentPage === 'pengguna') navigate('beranda');
+            }
+            saveDB();
+            showToast(`Berhasil beralih ke peran: ${role}`, 'info');
+        }
+
+        function openAuthModal() {
+            const select = document.getElementById('auth-select-user');
+            select.innerHTML = db.users.map(u => `<option value="${u.id}">${u.nama} (${u.role})</option>`).join('');
+            openModal('modal-auth');
+        }
+
+        function handleAuthLogin(e) {
+            e.preventDefault();
+            const userId = Number(document.getElementById('auth-select-user').value);
+            const found = db.users.find(u => u.id === userId);
+            if (found) {
+                db.currentUser = { ...found };
+                document.getElementById('role-switcher').value = found.role;
+                switchRole(found.role);
+                closeModal('modal-auth');
+                showToast(`Selamat datang kembali, ${found.nama}!`);
+            }
+        }
+
+        function saveTernak(e) {
+            e.preventDefault();
+            const editId = document.getElementById('edit-ternak-id').value;
+            const kode = document.getElementById('input-kode-ternak').value.trim().toUpperCase();
+            const jenis = document.getElementById('input-jenis-ternak').value;
+            const umur = document.getElementById('input-umur-ternak').value.trim();
+            const status = document.getElementById('input-status-ternak').value;
+            const catatan = document.getElementById('input-catatan-ternak').value.trim();
+
+            if (editId) {
+                const idx = db.ternak.findIndex(t => t.id === Number(editId));
+                if (idx !== -1) {
+                    db.ternak[idx] = { ...db.ternak[idx], kode, jenis, umur, status, catatan };
+                    addActivity(`Memperbarui data ternak ${kode} (${status})`, 'ternak');
+                    showToast(`Data ternak ${kode} berhasil diperbarui!`);
+                }
+            } else {
+                db.ternak.unshift({ id: Date.now(), kode, jenis, umur, status, catatan });
+                addActivity(`Menambahkan ternak baru ${kode} (${jenis})`, 'ternak');
+                showToast(`Ternak ${kode} berhasil ditambahkan!`);
+            }
+            closeModal('modal-tambah-ternak');
+            saveDB();
+        }
+
+        function editTernak(id) {
+            const item = db.ternak.find(t => t.id === id);
+            if (!item) return;
+            document.getElementById('edit-ternak-id').value = item.id;
+            document.getElementById('input-kode-ternak').value = item.kode;
+            document.getElementById('input-jenis-ternak').value = item.jenis;
+            document.getElementById('input-umur-ternak').value = item.umur;
+            document.getElementById('input-status-ternak').value = item.status;
+            document.getElementById('input-catatan-ternak').value = item.catatan || '';
+            document.getElementById('modal-ternak-title').textContent = `Edit Data Ternak (${item.kode})`;
+            openModal('modal-tambah-ternak');
+        }
+
+        function deleteTernak(id) {
+            const item = db.ternak.find(t => t.id === id);
+            if (!item) return;
+            confirmAction(`Hapus Ternak ${item.kode}?`, `Data ternak ${item.kode} (${item.jenis}) akan dihapus secara permanen dari sistem.`, () => {
+                db.ternak = db.ternak.filter(t => t.id !== id);
+                addActivity(`Menghapus data ternak ${item.kode}`, 'ternak');
+                saveDB();
+                showToast(`Data ternak ${item.kode} telah dihapus permanen.`, 'info');
+            });
+        }
+
+        function saveObat(e) {
+            e.preventDefault();
+            const kodeTernak = document.getElementById('obat-kode-ternak').value;
+            const tanggal = document.getElementById('obat-tanggal').value;
+            const statusBaru = document.getElementById('obat-status-baru').value;
+            const keluhan = document.getElementById('obat-keluhan').value.trim();
+            const namaObat = document.getElementById('obat-nama').value.trim();
+            const dosis = document.getElementById('obat-dosis').value.trim();
+            const biaya = Number(document.getElementById('obat-biaya').value || 0);
+
+            db.obat.unshift({ id: Date.now(), tanggal, kodeTernak, keluhan, namaObat, dosis, biaya });
+            const tIdx = db.ternak.findIndex(t => t.kode === kodeTernak);
+            if (tIdx !== -1) {
+                db.ternak[tIdx].status = statusBaru;
+                db.ternak[tIdx].catatan = `${namaObat} (${dosis})`;
+            }
+            if (biaya > 0) {
+                db.transaksi.unshift({
+                    id: Date.now() + 1, tanggal, jenis: 'Pengeluaran', kategori: 'Biaya Obat & Vaksin',
+                    keterangan: `Obat ${namaObat} untuk ternak ${kodeTernak}`, nominal: biaya
+                });
+            }
+            addActivity(`Pemberian ${namaObat} pada ternak ${kodeTernak}`, 'obat');
+            document.getElementById('form-obat').reset();
+            closeModal('modal-catat-obat');
+            saveDB();
+            showToast(`Catatan obat untuk ${kodeTernak} berhasil disimpan!`);
+        }
+
+        function deleteObat(id) {
+            const item = db.obat.find(o => o.id === id);
+            if (!item) return;
+            confirmAction(`Hapus Catatan Obat (${item.kodeTernak})?`, `Riwayat pemberian ${item.namaObat} pada tanggal ${formatTanggal(item.tanggal)} akan dihapus permanen.`, () => {
+                db.obat = db.obat.filter(o => o.id !== id);
+                saveDB();
+                showToast('Catatan obat berhasil dihapus permanen.', 'info');
+            });
+        }
+
+        function saveTransaksi(e) {
+            e.preventDefault();
+            const editId = document.getElementById('edit-trx-id').value;
+            const jenis = document.getElementById('trx-jenis').value;
+            const tanggal = document.getElementById('trx-tanggal').value;
+            const kategori = document.getElementById('trx-kategori').value;
+            const keterangan = document.getElementById('trx-keterangan').value.trim();
+            const nominal = Number(document.getElementById('trx-nominal').value);
+
+            if (editId) {
+                const idx = db.transaksi.findIndex(t => t.id === Number(editId));
+                if (idx !== -1) {
+                    db.transaksi[idx] = { ...db.transaksi[idx], jenis, tanggal, kategori, keterangan, nominal };
+                    showToast('Transaksi berhasil diperbarui!');
+                }
+            } else {
+                db.transaksi.unshift({ id: Date.now(), tanggal, jenis, kategori, keterangan, nominal });
+                addActivity(`${jenis} (${kategori}): ${formatRupiah(nominal)}`, jenis === 'Pemasukan' ? 'masuk' : 'keluar');
+                showToast(`${jenis} sebesar ${formatRupiah(nominal)} berhasil dicatat!`);
+            }
+            closeModal('modal-tambah-transaksi');
+            saveDB();
+        }
+
+        function editTransaksi(id) {
+            const item = db.transaksi.find(t => t.id === id);
+            if (!item) return;
+            document.getElementById('edit-trx-id').value = item.id;
+            document.getElementById('trx-jenis').value = item.jenis;
+            document.getElementById('trx-tanggal').value = item.tanggal;
+            document.getElementById('trx-kategori').value = item.kategori;
+            document.getElementById('trx-keterangan').value = item.keterangan;
+            document.getElementById('trx-nominal').value = item.nominal;
+            document.getElementById('modal-trx-title').textContent = 'Edit Transaksi Keuangan';
+            openModal('modal-tambah-transaksi');
+        }
+
+        function deleteTransaksi(id) {
+            const item = db.transaksi.find(t => t.id === id);
+            if (!item) return;
+            confirmAction('Hapus Transaksi Keuangan?', `${item.jenis} "${item.keterangan}" senilai ${formatRupiah(item.nominal)} akan dihapus permanen.`, () => {
+                db.transaksi = db.transaksi.filter(t => t.id !== id);
+                saveDB();
+                showToast('Transaksi berhasil dihapus permanen.', 'info');
+            });
+        }
+
+        function saveModalTarget(e) {
+            e.preventDefault();
+            db.keuanganConfig = {
+                modalAwal: Number(document.getElementById('set-modal-awal').value || 0),
+                sumberModal: document.getElementById('set-sumber-modal').value.trim(),
+                rencanaPengeluaran: Number(document.getElementById('set-rencana-keluar').value || 0),
+                targetPenjualan: Number(document.getElementById('set-target-jual').value || 0)
+            };
+            addActivity(`Memperbarui pengaturan modal & target usaha`, 'masuk');
+            closeModal('modal-modal-target');
+            saveDB();
+            showToast('Pengaturan modal & target berhasil disimpan!');
+        }
+
+        function saveUser(e) {
+            e.preventDefault();
+            const nama = document.getElementById('user-nama').value.trim();
+            const email = document.getElementById('user-email').value.trim();
+            const role = document.getElementById('user-role').value;
+            db.users.push({ id: Date.now(), nama, email, role, status: 'Aktif' });
+            e.target.reset();
+            closeModal('modal-tambah-user');
+            saveDB();
+            showToast(`Pengguna ${nama} (${role}) berhasil ditambahkan!`);
+        }
+
+        function deleteUser(id) {
+            if (id === db.currentUser.id) {
+                showToast('Tidak dapat menghapus akun yang sedang aktif digunakan.', 'error');
+                return;
+            }
+            const user = db.users.find(u => u.id === id);
+            if (!user) return;
+            confirmAction(`Hapus Pengguna ${user.nama}?`, `Akun ${user.email} (${user.role}) akan dihapus secara permanen dari sistem.`, () => {
+                db.users = db.users.filter(u => u.id !== id);
+                saveDB();
+                showToast('Pengguna berhasil dihapus permanen.', 'info');
+            });
+        }
+
+        function addActivity(teks, tipe) {
+            const today = new Date().toISOString().split('T')[0];
+            db.aktivitas.unshift({ id: Date.now(), waktu: today, teks, tipe });
+            if (db.aktivitas.length > 15) db.aktivitas.pop();
+        }
+
+        function editAktivitas(id) {
+            const item = db.aktivitas.find(a => a.id === id);
+            if (!item) return;
+            document.getElementById('edit-akt-id').value = item.id;
+            document.getElementById('edit-akt-tanggal').value = item.waktu;
+            document.getElementById('edit-akt-teks').value = item.teks;
+            openModal('modal-edit-aktivitas');
+        }
+
+        function saveEditAktivitas(e) {
+            e.preventDefault();
+            const id = Number(document.getElementById('edit-akt-id').value);
+            const waktu = document.getElementById('edit-akt-tanggal').value;
+            const teks = document.getElementById('edit-akt-teks').value.trim();
+            const idx = db.aktivitas.findIndex(a => a.id === id);
+            if (idx !== -1) {
+                db.aktivitas[idx].waktu = waktu;
+                db.aktivitas[idx].teks = teks;
+                saveDB();
+                showToast('Riwayat aktivitas berhasil diperbarui!');
+            }
+            closeModal('modal-edit-aktivitas');
+        }
+
+        function deleteAktivitas(id) {
+            confirmAction('Hapus Riwayat Aktivitas?', 'Catatan aktivitas ini akan dihapus secara permanen dari daftar beranda.', () => {
+                db.aktivitas = db.aktivitas.filter(a => a.id !== id);
+                saveDB();
+                showToast('Riwayat aktivitas berhasil dihapus.', 'info');
+            });
+        }
+
+        function getFilteredLaporanTransaksi() {
+            const tglAwal = document.getElementById('lap-tgl-awal').value;
+            const tglAkhir = document.getElementById('lap-tgl-akhir').value;
+            return db.transaksi.filter(t => {
+                if (tglAwal && t.tanggal < tglAwal) return false;
+                if (tglAkhir && t.tanggal > tglAkhir) return false;
+                return true;
+            });
+        }
+
+        function resetFilterLaporan() {
+            document.getElementById('lap-tgl-awal').value = '';
+            document.getElementById('lap-tgl-akhir').value = '';
+            renderLaporanPage();
+            showToast('Filter tanggal direset ke semua periode.', 'info');
+        }
+
+        function getFinancialSummary(trxList = db.transaksi) {
+            const totalMasuk = trxList.filter(t => t.jenis === 'Pemasukan').reduce((sum, t) => sum + Number(t.nominal), 0);
+            const totalKeluar = trxList.filter(t => t.jenis === 'Pengeluaran').reduce((sum, t) => sum + Number(t.nominal), 0);
+            const labaRugi = totalMasuk - totalKeluar;
+            const saldoKas = Number(db.keuanganConfig.modalAwal) + labaRugi;
+            return { totalMasuk, totalKeluar, labaRugi, saldoKas };
+        }
+
+        function renderBeranda() {
+            const totalTernak = db.ternak.length;
+            const ternakSakit = db.ternak.filter(t => t.status === 'Sakit' || t.status === 'Perawatan').length;
+            const { saldoKas, labaRugi } = getFinancialSummary();
+
+            document.getElementById('kpi-total-ternak').textContent = `${totalTernak} Ekor`;
+            document.getElementById('kpi-ternak-sakit').textContent = `${ternakSakit} Ekor`;
+            document.getElementById('kpi-saldo-kas').textContent = formatRupiah(saldoKas);
+
+            const labaEl = document.getElementById('kpi-laba-rugi');
+            labaEl.textContent = formatRupiah(labaRugi);
+            labaEl.className = `text-2xl sm:text-3xl font-extrabold mt-2 ${labaRugi >= 0 ? 'text-farm-700' : 'text-rose-600'}`;
+            document.getElementById('kpi-laba-status').textContent = labaRugi >= 0 ? 'Surplus operasional positif' : 'Defisit operasional';
+
+            const actContainer = document.getElementById('beranda-aktivitas-list');
+            if (db.aktivitas.length === 0) {
+                actContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Belum ada aktivitas tercatat.</p>`;
+            } else {
+                actContainer.innerHTML = db.aktivitas.map(a => {
+                    const iconMap = {
+                        masuk: 'bg-emerald-50 text-emerald-600 fa-arrow-trend-up',
+                        keluar: 'bg-rose-50 text-rose-600 fa-arrow-trend-down',
+                        obat: 'bg-amber-50 text-amber-600 fa-syringe',
+                        ternak: 'bg-farm-50 text-farm-600 fa-cow'
+                    };
+                    const cls = iconMap[a.tipe] || iconMap.ternak;
+                    return `
+                        <div class="group flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 hover:border-slate-200 transition-colors">
+                            <div class="w-8 h-8 rounded-lg ${cls.split(' ').slice(0,2).join(' ')} flex items-center justify-center text-xs shrink-0 mt-0.5">
+                                <i class="fa-solid ${cls.split(' ')[2]}"></i>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-xs font-medium text-slate-800 leading-snug">${a.teks}</p>
+                                <p class="text-[10px] text-slate-400 mt-0.5">${formatTanggal(a.waktu)}</p>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button onclick="editAktivitas(${a.id})" title="Edit Aktivitas" class="p-1.5 text-slate-400 hover:text-farm-600 hover:bg-white rounded-lg transition-colors"><i class="fa-solid fa-pen text-[11px]"></i></button>
+                                <button onclick="deleteAktivitas(${a.id})" title="Hapus Aktivitas Permanen" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition-colors"><i class="fa-solid fa-trash text-[11px]"></i></button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+            renderCharts();
+        }
+
+        function renderTernakTable() {
+            const keyword = (document.getElementById('search-ternak')?.value || '').toLowerCase();
+            const filterJenis = document.getElementById('filter-jenis-ternak')?.value || 'Semua';
+            const filterStatus = document.getElementById('filter-status-ternak')?.value || 'Semua';
+
+            const filtered = db.ternak.filter(t => {
+                const matchKey = t.kode.toLowerCase().includes(keyword) || t.jenis.toLowerCase().includes(keyword) || (t.catatan || '').toLowerCase().includes(keyword);
+                const matchJenis = filterJenis === 'Semua' || t.jenis === filterJenis;
+                const matchStatus = filterStatus === 'Semua' || t.status === filterStatus;
+                return matchKey && matchJenis && matchStatus;
+            });
+
+            const tbody = document.getElementById('tbody-ternak');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400 text-sm">Tidak ada data ternak yang sesuai filter.</td></tr>`;
+            } else {
+                tbody.innerHTML = filtered.map(t => {
+                    const badgeClass = t.status === 'Sehat' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : t.status === 'Sakit' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200';
+                    return `
+                        <tr class="hover:bg-slate-50/80 transition-colors">
+                            <td class="py-3.5 px-4 font-bold text-slate-900">${t.kode}</td>
+                            <td class="py-3.5 px-4 text-slate-700">${t.jenis}</td>
+                            <td class="py-3.5 px-4 text-slate-600">${t.umur}</td>
+                            <td class="py-3.5 px-4"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeClass}">${t.status}</span></td>
+                            <td class="py-3.5 px-4 text-xs text-slate-500 max-w-xs truncate">${t.catatan || '-'}</td>
+                            <td class="py-3.5 px-4 text-right space-x-1">
+                                <button onclick="editTernak(${t.id})" title="Edit" class="p-2 text-slate-500 hover:text-farm-600 hover:bg-farm-50 rounded-lg transition-colors"><i class="fa-solid fa-pen-to-square"></i></button>
+                                <button onclick="deleteTernak(${t.id})" title="Hapus" class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            document.getElementById('badge-total-obat').textContent = `${db.obat.length} Catatan`;
+            const tbodyObat = document.getElementById('tbody-obat');
+            if (db.obat.length === 0) {
+                tbodyObat.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400 text-sm">Belum ada riwayat pemberian obat.</td></tr>`;
+            } else {
+                tbodyObat.innerHTML = db.obat.map(o => `
+                    <tr class="hover:bg-slate-50/80">
+                        <td class="py-3 px-4 text-xs text-slate-600">${formatTanggal(o.tanggal)}</td>
+                        <td class="py-3 px-4 font-bold text-slate-900">${o.kodeTernak}</td>
+                        <td class="py-3 px-4 text-slate-700">${o.keluhan}</td>
+                        <td class="py-3 px-4 font-medium text-amber-700">${o.namaObat}</td>
+                        <td class="py-3 px-4 text-xs text-slate-600">${o.dosis} • <span class="font-semibold">${formatRupiah(o.biaya)}</span></td>
+                        <td class="py-3 px-4 text-right"><button onclick="deleteObat(${o.id})" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"><i class="fa-solid fa-trash-can"></i></button></td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function renderKeuanganTable() {
+            const { totalMasuk, totalKeluar } = getFinancialSummary();
+            const cfg = db.keuanganConfig;
+
+            document.getElementById('fin-modal-awal').textContent = formatRupiah(cfg.modalAwal);
+            document.getElementById('fin-modal-ket').textContent = `Sumber: ${cfg.sumberModal}`;
+            document.getElementById('fin-rencana-keluar').textContent = formatRupiah(cfg.rencanaPengeluaran);
+            document.getElementById('fin-target-jual').textContent = formatRupiah(cfg.targetPenjualan);
+
+            const pctKeluar = cfg.rencanaPengeluaran > 0 ? Math.min(100, Math.round((totalKeluar / cfg.rencanaPengeluaran) * 100)) : 0;
+            document.getElementById('bar-realisasi-keluar').style.width = `${pctKeluar}%`;
+            document.getElementById('text-realisasi-keluar').textContent = `Realisasi: ${pctKeluar}% (${formatRupiah(totalKeluar)})`;
+
+            const pctTarget = cfg.targetPenjualan > 0 ? Math.min(100, Math.round((totalMasuk / cfg.targetPenjualan) * 100)) : 0;
+            document.getElementById('bar-target-jual').style.width = `${pctTarget}%`;
+            document.getElementById('text-target-jual').textContent = `Tercapai: ${pctTarget}% (${formatRupiah(totalMasuk)})`;
+
+            const filterJenis = document.getElementById('filter-jenis-transaksi')?.value || 'Semua';
+            const filtered = db.transaksi
+                .filter(t => filterJenis === 'Semua' || t.jenis === filterJenis)
+                .sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
+
+            const tbody = document.getElementById('tbody-keuangan');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400 text-sm">Belum ada data transaksi keuangan.</td></tr>`;
+            } else {
+                tbody.innerHTML = filtered.map(t => {
+                    const isMasuk = t.jenis === 'Pemasukan';
+                    return `
+                        <tr class="hover:bg-slate-50/80">
+                            <td class="py-3.5 px-4 text-xs text-slate-600">${formatTanggal(t.tanggal)}</td>
+                            <td class="py-3.5 px-4">
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${isMasuk ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+                                    <i class="fa-solid ${isMasuk ? 'fa-arrow-down' : 'fa-arrow-up'} text-[10px]"></i> ${t.jenis}
+                                </span>
+                            </td>
+                            <td class="py-3.5 px-4">
+                                <p class="font-semibold text-slate-800 text-xs sm:text-sm">${t.kategori}</p>
+                                <p class="text-xs text-slate-500">${t.keterangan}</p>
+                            </td>
+                            <td class="py-3.5 px-4 text-right font-bold ${isMasuk ? 'text-emerald-600' : 'text-rose-600'}">${isMasuk ? '+' : '-'} ${formatRupiah(t.nominal)}</td>
+                            <td class="py-3.5 px-4 text-right space-x-1">
+                                <button onclick="editTransaksi(${t.id})" class="p-2 text-slate-500 hover:text-farm-600 hover:bg-farm-50 rounded-lg"><i class="fa-solid fa-pen-to-square"></i></button>
+                                <button onclick="deleteTransaksi(${t.id})" class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg"><i class="fa-solid fa-trash-can"></i></button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+
+        function renderLaporanPage() {
+            const tglAwal = document.getElementById('lap-tgl-awal').value;
+            const tglAkhir = document.getElementById('lap-tgl-akhir').value;
+            const filteredTrx = getFilteredLaporanTransaksi();
+
+            const badgeEl = document.getElementById('lap-badge-periode');
+            badgeEl.textContent = (tglAwal || tglAkhir) ? `${tglAwal ? formatTanggal(tglAwal) : 'Awal'} s/d ${tglAkhir ? formatTanggal(tglAkhir) : 'Sekarang'}` : 'Semua Periode';
+            document.getElementById('lap-jumlah-trx').textContent = `${filteredTrx.length} Transaksi`;
+
+            const { totalMasuk, totalKeluar, labaRugi } = getFinancialSummary(filteredTrx);
+            document.getElementById('lap-modal').textContent = formatRupiah(db.keuanganConfig.modalAwal);
+            document.getElementById('lap-pemasukan').textContent = `+ ${formatRupiah(totalMasuk)}`;
+            document.getElementById('lap-pengeluaran').textContent = `- ${formatRupiah(totalKeluar)}`;
+
+            const lapLabaEl = document.getElementById('lap-laba');
+            lapLabaEl.textContent = formatRupiah(labaRugi);
+            lapLabaEl.className = `font-extrabold ${labaRugi >= 0 ? 'text-farm-700' : 'text-rose-600'}`;
+
+            const monthlyMap = {};
+            filteredTrx.forEach(t => {
+                const monthKey = t.tanggal.slice(0, 7);
+                if (!monthlyMap[monthKey]) monthlyMap[monthKey] = { masuk: 0, keluar: 0 };
+                if (t.jenis === 'Pemasukan') monthlyMap[monthKey].masuk += Number(t.nominal);
+                else monthlyMap[monthKey].keluar += Number(t.nominal);
+            });
+
+            const sortedMonths = Object.keys(monthlyMap).sort().reverse();
+            const tbody = document.getElementById('tbody-laporan-bulanan');
+            if (sortedMonths.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400 text-sm">Tidak ada transaksi pada rentang tanggal yang dipilih.</td></tr>`;
+            } else {
+                tbody.innerHTML = sortedMonths.map(m => {
+                    const labelBulan = new Date(m + '-01').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+                    const masuk = monthlyMap[m].masuk;
+                    const keluar = monthlyMap[m].keluar;
+                    const laba = masuk - keluar;
+                    return `
+                        <tr class="hover:bg-slate-50/80">
+                            <td class="py-3.5 px-4 font-bold text-slate-900">${labelBulan}</td>
+                            <td class="py-3.5 px-4 text-right font-semibold text-emerald-600">${formatRupiah(masuk)}</td>
+                            <td class="py-3.5 px-4 text-right font-semibold text-rose-600">${formatRupiah(keluar)}</td>
+                            <td class="py-3.5 px-4 text-right font-extrabold ${laba >= 0 ? 'text-farm-700' : 'text-rose-600'}">${formatRupiah(laba)}</td>
+                            <td class="py-3.5 px-4 text-right space-x-1">
+                                <button onclick="openEditBulanan('${m}', '${labelBulan}')" title="Edit Rincian Bulan Ini" class="p-2 text-slate-500 hover:text-farm-600 hover:bg-farm-50 rounded-lg transition-colors"><i class="fa-solid fa-pen-to-square"></i></button>
+                                <button onclick="deleteBulanan('${m}', '${labelBulan}')" title="Hapus Semua Transaksi Bulan Ini" class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i class="fa-solid fa-trash-can"></i></button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+            renderCharts(filteredTrx);
+        }
+
+        let activeEditMonthKey = null;
+        let activeEditMonthLabel = '';
+
+        function openEditBulanan(monthKey, labelBulan) {
+            activeEditMonthKey = monthKey;
+            activeEditMonthLabel = labelBulan;
+            document.getElementById('modal-bulanan-title').textContent = `Rincian Transaksi: ${labelBulan}`;
+            renderModalBulananList();
+            openModal('modal-edit-bulanan');
+        }
+
+        function renderModalBulananList() {
+            const items = db.transaksi.filter(t => t.tanggal.startsWith(activeEditMonthKey));
+            const container = document.getElementById('modal-bulanan-list');
+            if (items.length === 0) {
+                container.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">Semua transaksi pada bulan ${activeEditMonthLabel} telah dihapus.</p>`;
+                return;
+            }
+            container.innerHTML = items.map(t => {
+                const isMasuk = t.jenis === 'Pemasukan';
+                return `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded ${isMasuk ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${t.jenis}</span>
+                                <span class="text-xs text-slate-500">${formatTanggal(t.tanggal)}</span>
+                            </div>
+                            <p class="text-sm font-bold text-slate-800 mt-1">${t.keterangan}</p>
+                            <p class="text-xs font-semibold ${isMasuk ? 'text-emerald-600' : 'text-rose-600'}">${formatRupiah(t.nominal)}</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 self-end sm:self-center">
+                            <button onclick="closeModal('modal-edit-bulanan'); editTransaksi(${t.id})" class="px-3 py-1.5 text-xs font-semibold text-farm-700 bg-farm-50 hover:bg-farm-100 rounded-lg border border-farm-200"><i class="fa-solid fa-pen mr-1"></i> Edit</button>
+                            <button onclick="deleteSingleTrxFromBulanan(${t.id})" class="px-3 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200"><i class="fa-solid fa-trash mr-1"></i> Hapus</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function deleteSingleTrxFromBulanan(id) {
+            confirmAction('Hapus Transaksi Ini?', 'Transaksi akan dihapus permanen dan perhitungan Laba/Rugi bulanan langsung diperbarui.', () => {
+                db.transaksi = db.transaksi.filter(t => t.id !== id);
+                saveDB();
+                renderModalBulananList();
+                showToast('Transaksi berhasil dihapus permanen.', 'info');
+            });
+        }
+
+        function deleteBulanan(monthKey, labelBulan) {
+            const count = db.transaksi.filter(t => t.tanggal.startsWith(monthKey)).length;
+            confirmAction(`Hapus Rekap ${labelBulan}?`, `Seluruh (${count}) transaksi pada bulan ${labelBulan} akan dihapus secara permanen dan tidak dapat dikembalikan.`, () => {
+                db.transaksi = db.transaksi.filter(t => !t.tanggal.startsWith(monthKey));
+                addActivity(`Menghapus rekap transaksi bulan ${labelBulan}`, 'keluar');
+                saveDB();
+                showToast(`Rekap bulan ${labelBulan} berhasil dihapus permanen.`, 'info');
+            });
+        }
+
+        function renderPenggunaTable() {
+            const tbody = document.getElementById('tbody-pengguna');
+            tbody.innerHTML = db.users.map(u => `
+                <tr class="hover:bg-slate-50/80">
+                    <td class="py-3.5 px-4 font-bold text-slate-900">${u.nama}</td>
+                    <td class="py-3.5 px-4 text-slate-600">${u.email}</td>
+                    <td class="py-3.5 px-4"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${u.role === 'Admin' ? 'bg-earth-100 text-earth-700' : 'bg-farm-50 text-farm-700'}">${u.role}</span></td>
+                    <td class="py-3.5 px-4"><span class="text-xs font-semibold text-emerald-600">● ${u.status}</span></td>
+                    <td class="py-3.5 px-4 text-right"><button onclick="deleteUser(${u.id})" class="p-2 text-slate-400 hover:text-rose-600 rounded-lg"><i class="fa-solid fa-trash-can"></i></button></td>
+                </tr>
+            `).join('');
+        }
+
+        function renderCharts(trxSource = db.transaksi) {
+            const monthlyMap = {};
+            trxSource.forEach(t => {
+                const m = t.tanggal.slice(0, 7);
+                if (!monthlyMap[m]) monthlyMap[m] = { masuk: 0, keluar: 0 };
+                if (t.jenis === 'Pemasukan') monthlyMap[m].masuk += Number(t.nominal);
+                else monthlyMap[m].keluar += Number(t.nominal);
+            });
+
+            const keys = Object.keys(monthlyMap).sort();
+            const labels = keys.map(k => new Date(k + '-01').toLocaleDateString('id-ID', { month: 'short', year: '2-digit' }));
+            const dataMasuk = keys.map(k => monthlyMap[k].masuk);
+            const dataKeluar = keys.map(k => monthlyMap[k].keluar);
+
+            const chartConfig = {
+                type: 'bar',
+                data: {
+                    labels: labels.length ? labels : ['Belum Ada Data'],
+                    datasets: [
+                        { label: 'Pemasukan (Rp)', data: dataMasuk.length ? dataMasuk : [0], backgroundColor: '#10b981', borderRadius: 6 },
+                        { label: 'Pengeluaran (Rp)', data: dataKeluar.length ? dataKeluar : [0], backgroundColor: '#f59e0b', borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { font: { size: 10 }, callback: val => 'Rp ' + (val / 1000000).toFixed(1) + ' Jt' } },
+                        x: { ticks: { font: { size: 11 } } }
+                    }
+                }
+            };
+
+            const ctx1 = document.getElementById('berandaChart');
+            if (ctx1 && currentPage === 'beranda') {
+                if (berandaChartInstance) berandaChartInstance.destroy();
+                berandaChartInstance = new Chart(ctx1, chartConfig);
+            }
+
+            const ctx2 = document.getElementById('laporanChart');
+            if (ctx2 && currentPage === 'laporan') {
+                if (laporanChartInstance) laporanChartInstance.destroy();
+                laporanChartInstance = new Chart(ctx2, chartConfig);
+            }
+        }
+
+        function getReportContext() {
+            const tglAwal = document.getElementById('lap-tgl-awal').value;
+            const tglAkhir = document.getElementById('lap-tgl-akhir').value;
+            const filteredTrx = getFilteredLaporanTransaksi().sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
+            const { totalMasuk, totalKeluar, labaRugi, saldoKas } = getFinancialSummary(filteredTrx);
+            const tglCetak = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
+            const periodeLabel = (tglAwal || tglAkhir) ? `${tglAwal ? formatTanggal(tglAwal) : 'Awal'} s/d ${tglAkhir ? formatTanggal(tglAkhir) : 'Sekarang'}` : 'Semua Periode Tercatat';
+            return { filteredTrx, totalMasuk, totalKeluar, labaRugi, saldoKas, tglCetak, periodeLabel };
+        }
+
+        function generateLaporanPDF() {
+            const ctx = getReportContext();
+            const reportHTML = `
+                <div class="border-b-2 border-farm-700 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-farm-900">TERNAK KU - SISTEM INFORMASI PETERNAKAN</h2>
+                        <p class="text-xs text-slate-500">Laporan Resmi Rekapitulasi Populasi Ternak, Kesehatan & Keuangan</p>
+                        <p class="text-xs font-semibold text-farm-700 mt-0.5">Periode Laporan: ${ctx.periodeLabel}</p>
+                    </div>
+                    <div class="sm:text-right text-xs text-slate-600">
+                        <p><strong>Tanggal Cetak:</strong> ${ctx.tglCetak}</p>
+                        <p><strong>Penanggung Jawab:</strong> ${db.currentUser.nama} (${db.currentUser.role})</p>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 mb-2">1. Ringkasan Keuangan & Modal Usaha</h3>
+                    <table class="w-full text-xs border border-slate-300">
+                        <tr class="bg-slate-100">
+                            <th class="border border-slate-300 p-2 text-left">Modal Awal</th>
+                            <th class="border border-slate-300 p-2 text-left">Total Pemasukan</th>
+                            <th class="border border-slate-300 p-2 text-left">Total Pengeluaran</th>
+                            <th class="border border-slate-300 p-2 text-left">Laba / Rugi Bersih</th>
+                            <th class="border border-slate-300 p-2 text-left">Saldo Kas Akhir</th>
+                        </tr>
+                        <tr>
+                            <td class="border border-slate-300 p-2 font-bold">${formatRupiah(db.keuanganConfig.modalAwal)}</td>
+                            <td class="border border-slate-300 p-2 font-bold text-emerald-700">${formatRupiah(ctx.totalMasuk)}</td>
+                            <td class="border border-slate-300 p-2 font-bold text-rose-700">${formatRupiah(ctx.totalKeluar)}</td>
+                            <td class="border border-slate-300 p-2 font-bold">${formatRupiah(ctx.labaRugi)}</td>
+                            <td class="border border-slate-300 p-2 font-extrabold text-farm-800">${formatRupiah(ctx.saldoKas)}</td>
+                        </tr>
+                    </table>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 mb-2">2. Daftar Populasi & Status Kesehatan Ternak (${db.ternak.length} Ekor)</h3>
+                    <table class="w-full text-xs border border-slate-300">
+                        <thead><tr class="bg-slate-100"><th class="border border-slate-300 p-2 text-left">Kode</th><th class="border border-slate-300 p-2 text-left">Jenis</th><th class="border border-slate-300 p-2 text-left">Umur</th><th class="border border-slate-300 p-2 text-left">Status</th><th class="border border-slate-300 p-2 text-left">Catatan</th></tr></thead>
+                        <tbody>${db.ternak.map(t => `<tr><td class="border border-slate-300 p-2 font-bold">${t.kode}</td><td class="border border-slate-300 p-2">${t.jenis}</td><td class="border border-slate-300 p-2">${t.umur}</td><td class="border border-slate-300 p-2">${t.status}</td><td class="border border-slate-300 p-2">${t.catatan || '-'}</td></tr>`).join('')}</tbody>
+                    </table>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 mb-2">3. Catatan Pemberian Obat & Perawatan Medis (${db.obat.length} Catatan)</h3>
+                    <table class="w-full text-xs border border-slate-300">
+                        <thead><tr class="bg-slate-100"><th class="border border-slate-300 p-2 text-left">Tanggal</th><th class="border border-slate-300 p-2 text-left">Kode Ternak</th><th class="border border-slate-300 p-2 text-left">Keluhan</th><th class="border border-slate-300 p-2 text-left">Obat & Dosis</th><th class="border border-slate-300 p-2 text-right">Biaya</th></tr></thead>
+                        <tbody>${db.obat.map(o => `<tr><td class="border border-slate-300 p-2">${formatTanggal(o.tanggal)}</td><td class="border border-slate-300 p-2 font-bold">${o.kodeTernak}</td><td class="border border-slate-300 p-2">${o.keluhan}</td><td class="border border-slate-300 p-2">${o.namaObat} (${o.dosis})</td><td class="border border-slate-300 p-2 text-right">${formatRupiah(o.biaya)}</td></tr>`).join('')}</tbody>
+                    </table>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 mb-2">4. Rincian Transaksi Keuangan (${ctx.filteredTrx.length} Transaksi)</h3>
+                    <table class="w-full text-xs border border-slate-300">
+                        <thead><tr class="bg-slate-100"><th class="border border-slate-300 p-2 text-left">Tanggal</th><th class="border border-slate-300 p-2 text-left">Jenis</th><th class="border border-slate-300 p-2 text-left">Kategori & Keterangan</th><th class="border border-slate-300 p-2 text-right">Nominal</th></tr></thead>
+                        <tbody>${ctx.filteredTrx.length ? ctx.filteredTrx.map(t => `<tr><td class="border border-slate-300 p-2">${formatTanggal(t.tanggal)}</td><td class="border border-slate-300 p-2">${t.jenis}</td><td class="border border-slate-300 p-2">${t.kategori} - ${t.keterangan}</td><td class="border border-slate-300 p-2 text-right font-semibold">${formatRupiah(t.nominal)}</td></tr>`).join('') : `<tr><td colspan="4" class="border border-slate-300 p-3 text-center text-slate-400">Tidak ada transaksi pada periode ini.</td></tr>`}</tbody>
+                    </table>
+                </div>
+                <div class="pt-4 flex justify-end">
+                    <div class="text-center text-xs space-y-12 w-56">
+                        <p class="text-slate-600">Dicetak pada ${ctx.tglCetak}<br>Mengetahui, Pengelola Peternakan</p>
+                        <div class="border-t border-slate-400 pt-1">
+                            <p class="font-bold text-slate-900">${db.currentUser.nama}</p>
+                            <p class="text-[11px] text-slate-500">${db.currentUser.role}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('printable-report').innerHTML = reportHTML;
+            openModal('modal-pdf-preview');
+        }
+
+        function downloadPdfFile() {
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                const ctx = getReportContext();
+
+                doc.setFillColor(4, 120, 87);
+                doc.rect(14, 14, 182, 22, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(14);
+                doc.text('TERNAK KU - SISTEM INFORMASI PETERNAKAN', 18, 23);
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(9);
+                doc.text('Laporan Resmi Rekapitulasi Populasi Ternak, Kesehatan & Keuangan Usaha', 18, 29);
+
+                doc.setTextColor(51, 65, 85);
+                doc.setFontSize(9);
+                doc.text(`Periode Laporan : ${ctx.periodeLabel}`, 14, 43);
+                doc.text(`Tanggal Cetak     : ${ctx.tglCetak}`, 14, 48);
+                doc.text(`Penanggung Jawab: ${db.currentUser.nama} (${db.currentUser.role})`, 14, 53);
+
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(10);
+                doc.text('1. RINGKASAN KEUANGAN & MODAL USAHA', 14, 62);
+                doc.autoTable({
+                    startY: 65,
+                    head: [['Modal Awal', 'Total Pemasukan', 'Total Pengeluaran', 'Laba / Rugi Bersih', 'Saldo Kas Akhir']],
+                    body: [[formatRupiah(db.keuanganConfig.modalAwal), formatRupiah(ctx.totalMasuk), formatRupiah(ctx.totalKeluar), formatRupiah(ctx.labaRugi), formatRupiah(ctx.saldoKas)]],
+                    theme: 'grid', headStyles: { fillColor: [6, 95, 70], fontSize: 8 }, bodyStyles: { fontSize: 8, fontStyle: 'bold' }
+                });
+
+                let nextY = doc.lastAutoTable.finalY + 8;
+                doc.text(`2. DAFTAR POPULASI & STATUS KESEHATAN TERNAK (${db.ternak.length} Ekor)`, 14, nextY);
+                doc.autoTable({
+                    startY: nextY + 3,
+                    head: [['Kode', 'Jenis', 'Umur', 'Status', 'Catatan']],
+                    body: db.ternak.map(t => [t.kode, t.jenis, t.umur, t.status, t.catatan || '-']),
+                    theme: 'grid', headStyles: { fillColor: [6, 95, 70], fontSize: 8 }, bodyStyles: { fontSize: 8 }
+                });
+
+                nextY = doc.lastAutoTable.finalY + 8;
+                doc.text(`3. CATATAN PEMBERIAN OBAT & PERAWATAN MEDIS (${db.obat.length} Catatan)`, 14, nextY);
+                doc.autoTable({
+                    startY: nextY + 3,
+                    head: [['Tanggal', 'Kode Ternak', 'Keluhan', 'Obat & Dosis', 'Biaya']],
+                    body: db.obat.map(o => [formatTanggal(o.tanggal), o.kodeTernak, o.keluhan, `${o.namaObat} (${o.dosis})`, formatRupiah(o.biaya)]),
+                    theme: 'grid', headStyles: { fillColor: [180, 83, 9], fontSize: 8 }, bodyStyles: { fontSize: 8 }
+                });
+
+                nextY = doc.lastAutoTable.finalY + 8;
+                doc.text(`4. RINCIAN TRANSAKSI KEUANGAN (${ctx.filteredTrx.length} Transaksi)`, 14, nextY);
+                doc.autoTable({
+                    startY: nextY + 3,
+                    head: [['Tanggal', 'Jenis', 'Kategori & Keterangan', 'Nominal']],
+                    body: ctx.filteredTrx.length ? ctx.filteredTrx.map(t => [formatTanggal(t.tanggal), t.jenis, `${t.kategori} - ${t.keterangan}`, formatRupiah(t.nominal)]) : [['-', '-', 'Tidak ada transaksi pada periode ini', 'Rp 0']],
+                    theme: 'grid', headStyles: { fillColor: [6, 95, 70], fontSize: 8 }, bodyStyles: { fontSize: 8 }
+                });
+
+                nextY = doc.lastAutoTable.finalY + 14;
+                if (nextY > 265) { doc.addPage(); nextY = 25; }
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(9);
+                doc.text(`Dicetak pada ${ctx.tglCetak}`, 140, nextY);
+                doc.text('Mengetahui, Pengelola Peternakan', 140, nextY + 5);
+                doc.setFont('helvetica', 'bold');
+                doc.text(db.currentUser.nama, 140, nextY + 22);
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(8);
+                doc.text(db.currentUser.role, 140, nextY + 26);
+
+                const fileName = `Laporan_TERNAK_KU_${new Date().toISOString().slice(0, 10)}.pdf`;
+                doc.save(fileName);
+                showToast(`File ${fileName} berhasil diunduh!`);
+            } catch (err) {
+                console.error(err);
+                showToast('Gagal membuat file PDF. Gunakan tombol Print Kertas.', 'error');
+            }
+        }
+
+        function refreshAllUI() {
+            const initials = db.currentUser.nama.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+            document.getElementById('sidebar-avatar').textContent = initials;
+            document.getElementById('sidebar-username').textContent = db.currentUser.nama;
+            document.getElementById('sidebar-role').textContent = `${db.currentUser.role} Peternakan`;
+            document.getElementById('role-switcher').value = db.currentUser.role;
+
+            renderBeranda();
+            renderTernakTable();
+            renderKeuanganTable();
+            renderLaporanPage();
+            renderPenggunaTable();
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            refreshAllUI();
+            navigate('beranda');
+        });
+    </script>
+</body>
+</html>
